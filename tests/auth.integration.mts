@@ -1,77 +1,13 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
-import { seedDatabase } from "../scripts/demo.mts";
-import { openDatabase } from "../src/lib/sqlite.mts";
+import { createClient, startTestServer } from "./fixtures/http.mts";
 
 const demo = { email: "maya@example.test", password: "Demo-Maya-24!" };
 const key = "authjs.session-token";
 
-function createClient(origin: string) {
-  // Apply Set-Cookie on every response, including JWT rotation and sign-out.
-  const cookies = new Map<string, string>();
-  async function request(path: string, form?: Record<string, string> | FormData) {
-    const response = await fetch(origin + path, {
-      method: form ? "POST" : "GET",
-      body: form instanceof FormData ? form : form && new URLSearchParams(form),
-      headers: { origin, cookie: [...cookies.values()].join("; ") },
-      redirect: "manual",
-      signal: AbortSignal.timeout(60000),
-    });
-    for (const header of response.headers.getSetCookie()) {
-      const pair = header.split(";")[0];
-      const key = pair.split("=")[0];
-      if (pair === key + "=") cookies.delete(key);
-      else cookies.set(key, pair);
-    }
-    return response;
-  }
-
-  const session = async () => {
-    const response = await request("/api/auth/session");
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
-    return response.json();
-  };
-
-  // Submit the rendered form as a browser without JavaScript would.
-  async function submit(path: string, fields: Record<string, string> = {}) {
-    const page = await request(path);
-    assert.equal(page.status, 200);
-    const html = await page.text();
-    const action = html.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
-    assert.ok(action, "Expected a server action form at " + path);
-    const form = new FormData();
-    form.set(action, "");
-    for (const [name, value] of Object.entries(fields)) form.set(name, value);
-    return request(path, form);
-  }
-
-  return { cookies, request, session, submit };
-}
-
 test("TeamBoard authentication and protected routes over HTTP", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "teamboard-auth-"));
-  const path = join(dir, "test.sqlite");
-  const db = openDatabase(path);
-  const server = fork(new URL("./fixtures/auth-server.mts", import.meta.url), {
-    env: {
-      ...process.env, NODE_ENV: "development", DATABASE_PATH: path,
-      AUTH_SECRET: randomBytes(32).toString("base64url"),
-    },
-  });
-  t.after(async () => {
-    if (server.kill()) await once(server, "exit");
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-  const [origin] = await once(server, "message", { signal: AbortSignal.timeout(60000) });
-  await seedDatabase(db);
+  const { db, server, origin } = await startTestServer(t);
 
   async function expectRedirect(response: Response, destination: string, status = 307) {
     assert.equal(response.status, status, response.url);

@@ -1,8 +1,9 @@
 # TeamBoard
 
 TeamBoard uses Next.js App Router, Auth.js Credentials and Node.js 24's
-built-in SQLite support. Employees can sign in and open a protected
-announcements page. Listing and creating announcements are pending.
+built-in SQLite support. Signed-in employees can list and create announcements
+through the API. The protected page currently shows the employee name and
+sign-out button. The feed and creation form are pending.
 
 ## Local setup
 
@@ -61,7 +62,7 @@ redirect to `/login`.
   employees. The login page sends signed-in employees to announcements.
   The announcements page redirects missing, invalid or expired sessions
   to login before rendering any employee information.
-- Wrap future protected API handlers with `auth(handler)`. Auth.js runs
+- Protected API handlers use `auth(handler)`. Auth.js runs
   `authorizeApiRequest` before the handler. Guests receive a JSON 401 with
   `Cache-Control: private, no-store`. Signed-in requests carry `request.auth`.
   Apply resource-specific permissions inside the handler. Auth.js's own
@@ -77,6 +78,87 @@ the original deadline. Account edits, password changes and deletion do not
 automatically invalidate existing JWTs. Immediate per-session revocation
 would require additional server-side state.
 
+## Announcements API
+
+Both operations require an Auth.js session and return private, non-cacheable
+JSON. The server verifies the session before reading or writing announcements.
+
+### POST /api/announcements
+
+Send `Content-Type: application/json` from the same origin as TeamBoard.
+The browser supplies the session cookie and Origin header. For example, after
+signing in locally, run this in the browser console on the TeamBoard page.
+
+```js
+const response = await fetch("/api/announcements", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ title: "Town hall", content: "Join us on Friday." }),
+})
+console.log(await response.json())
+```
+
+Example response (201 Created)
+
+```json
+{
+  "announcement": {
+    "id": 1,
+    "title": "Town hall",
+    "content": "Join us on Friday.",
+    "author": { "id": "2", "name": "Sam Rivera" },
+    "createdAt": "2026-12-21T10:00:00.000Z"
+  }
+}
+```
+
+- Supply exactly two strings, `title` and `content`. After trimming outer
+  whitespace, titles must contain 1–120 Unicode code points and content
+  1–2,000. Internal line breaks are preserved. NULs and malformed Unicode
+  are rejected. The UTF-8 JSON body is limited to 32 KiB, including whitespace.
+- SQLite assigns the ID and UTC timestamp. The server takes the author ID
+  from the verified session and checks that the user exists during insertion.
+  Extra fields, including client-supplied author IDs, are rejected.
+- Writes require an exact Origin match. In production set `AUTH_URL` to
+  the public HTTPS origin and preserve its Host header at the reverse proxy.
+  Without `AUTH_URL`, local development accepts matching HTTP loopback origins.
+
+### GET /api/announcements
+
+Send `GET /api/announcements` without a body. The response (200 OK) lists
+all announcements, or `{"announcements":[]}` when empty.
+
+```json
+{
+  "announcements": [
+    {
+      "id": 1,
+      "title": "Town hall",
+      "content": "Join us on Friday.",
+      "author": { "id": "2", "name": "Sam Rivera" },
+      "createdAt": "2026-12-21T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+Both operations use the same projection and join the author's current name
+from `users`. Author IDs match Auth.js string IDs. SQLite stores Unix seconds,
+returned as ISO 8601 UTC strings. The existing index orders by creation time
+descending, then numeric ID descending for posts created in the same second.
+The small internal feed is unpaginated.
+
+Errors use `{"error":"Unauthenticated"}` or another short message.
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Invalid JSON or announcement fields |
+| 401 | Missing or invalid session, or missing author on creation |
+| 403 | Missing or untrusted write origin |
+| 413 | Request exceeds 32 KiB |
+| 415 | Expected JSON content type |
+| 500 | Internal error without database details |
+
 ## Deployment
 
 Set a separate high-entropy `AUTH_SECRET` in the deployment's secret store,
@@ -90,11 +172,11 @@ limits and concurrency limits for memory-intensive scrypt work.
 
 ## Verification
 
-Run `npm test` for database, credential and API authorization tests. Stop the local dev server
-before running `npm run test:auth`. It starts Next.js on a loopback port
-with a temporary SQLite file and an independent secret. It checks sign-in,
-CSRF, session data, server-rendered forms, redirects, expiry and logout. Expected rejection
-cases print Auth.js error names.
+Run `npm test` for the unit and database tests. Stop the local dev server,
+then run `npm run test:auth` and `npm run test:announcements` in sequence.
+Each HTTP suite starts Next.js on loopback with its own temporary SQLite
+file and secret. The suites exercise authentication, protected pages and
+announcement requests. Expected rejection cases print Auth.js error names.
 
 Run `npm run lint`, `npm run typecheck` and `npm run build` for the other
 checks. The starter layout fetches Google Fonts during an uncached build.
