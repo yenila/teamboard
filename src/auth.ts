@@ -1,6 +1,7 @@
 import "server-only";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { authorizeApiRequest } from "@/lib/api-authorization.mts";
 import { authorizeCredentials, blockedDemoAccount } from "@/lib/credentials.mts";
 import { getDatabase } from "@/lib/db";
 
@@ -13,6 +14,7 @@ declare module "next-auth" {
 const maxAge = 8 * 60 * 60;
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  pages: { signIn: "/login" },
   session: { strategy: "jwt", maxAge },
   useSecureCookies: process.env.NODE_ENV === "production" ? true : undefined,
   logger: {
@@ -31,6 +33,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
+    authorized: authorizeApiRequest,
     jwt({ token, user }) {
       // Auth.js can rotate the JWT on session reads. Keep the original cutoff.
       if (user) token.deadline = Date.now() + maxAge * 1000;

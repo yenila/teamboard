@@ -7,7 +7,7 @@ import { seedDatabase } from "../scripts/demo.mts";
 import { hashPassword, verifyPassword } from "../src/lib/password.mts";
 import { openDatabase } from "../src/lib/sqlite.mts";
 
-test("tables enforce email uniqueness, ownership and session expiry", (t) => {
+test("tables enforce email uniqueness and announcement ownership", (t) => {
   const db = openDatabase(":memory:");
   t.after(() => db.close());
   const user = db.prepare("INSERT INTO users(name, email, password_hash) VALUES ('Alex', ?, 'fixture')");
@@ -15,15 +15,27 @@ test("tables enforce email uniqueness, ownership and session expiry", (t) => {
   assert.throws(() => user.run("Alex@example.test"), /UNIQUE/);
   const post = db.prepare("INSERT INTO announcements(title, content, author_id) VALUES ('A', 'B', ?)");
   assert.throws(() => post.run(99), /FOREIGN KEY/);
-  const session = db.prepare(`
-    INSERT INTO sessions(token_hash, user_id, expires_at) VALUES ('fixture', ?, unixepoch() + ?)
-  `);
-  assert.throws(() => session.run(99, 60), /FOREIGN KEY/);
-  assert.throws(() => session.run(1, -1), /CHECK/);
-  session.run(1, 60);
-  assert.throws(() => session.run(1, 60), /UNIQUE/);
-  db.exec("DELETE FROM users");
-  assert.equal(db.prepare("SELECT * FROM sessions").get(), undefined);
+  post.run(1);
+  assert.throws(() => db.exec("DELETE FROM users"), /FOREIGN KEY/);
+});
+
+test("initialization skips new session tables and preserves legacy rows", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "teamboard-legacy-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "legacy.sqlite");
+  const db = openDatabase(path);
+  try {
+    assert.equal(db.prepare("SELECT name FROM sqlite_schema WHERE name = 'sessions'").get(), undefined);
+    db.exec("CREATE TABLE sessions(token_hash TEXT PRIMARY KEY); INSERT INTO sessions VALUES ('fixture')");
+  } finally {
+    db.close();
+  }
+  const reopened = openDatabase(path);
+  try {
+    assert.equal(reopened.prepare("SELECT token_hash FROM sessions").get()?.token_hash, "fixture");
+  } finally {
+    reopened.close();
+  }
 });
 
 test("announcement length limits include both upper boundaries", (t) => {

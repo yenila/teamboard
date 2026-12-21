@@ -11,5 +11,11 @@ server.listen(0, "127.0.0.1", async () => {
   const app = next({ dev: true, hostname: "127.0.0.1", port });
   await app.prepare();
   server.on("request", app.getRequestHandler());
+  const now = Date.now;
+  process.on("message", (message) => {
+    if (message !== "expire" && message !== "reset") return;
+    Date.now = message === "expire" ? () => now() + 8 * 60 * 60 * 1000 : now;
+    process.send?.(message);
+  });
   process.send?.(origin);
 });

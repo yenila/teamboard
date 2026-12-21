@@ -22,14 +22,4 @@ export const schema = `
 
   CREATE INDEX IF NOT EXISTS announcements_newest
     ON announcements(created_at DESC, id DESC);
-
-  CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY NOT NULL CHECK (length(trim(token_hash)) > 0),
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    CHECK (expires_at > created_at)
-  ) STRICT;
-
-  CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
 `;
