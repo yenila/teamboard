@@ -11,7 +11,10 @@
     "start": "next start",
     "lint": "eslint",
     "pretypecheck": "next typegen",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:init": "node --env-file-if-exists=.env.local scripts/init.mts",
+    "db:seed": "node --env-file-if-exists=.env.local scripts/seed.mts",
+    "test": "node --test tests/*.test.mts"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -20,7 +23,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.13.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",

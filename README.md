@@ -1,4 +1,32 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TeamBoard
+
+## Local SQLite setup
+
+Use Node.js 24 and run these commands from the project root.
+
+```sh
+npm ci
+npm run db:init
+npm run db:seed
+npm test
+```
+
+The default file is `data/teamboard.sqlite`. To override it, set
+`DATABASE_PATH=data/other.sqlite` in `.env.local` or the process environment.
+Use a private, writable directory outside `public/` and keep the `.sqlite`
+extension so Git ignores the database and its sidecars.
+
+Initialization creates missing tables and indexes. Seeding also initializes the
+schema and inserts missing demo records. It preserves edits and existing password
+hashes. Run it only on a local demo database. Tests use separate temporary databases.
+
+| Fictional employee | Email | Public demo password |
+| --- | --- | --- |
+| Maya Chen | maya@example.test | `Demo-Maya-24!` |
+| Sam Rivera | sam@example.test | `Demo-Sam-24!` |
+
+Use `getDatabase()` from `@/lib/db` in server request handlers. All timestamps
+are UTC Unix seconds. The database requires persistent local storage.
 
 ## Getting Started
 
