@@ -32,7 +32,7 @@ test("TeamBoard authentication and protected routes over HTTP", async (t) => {
     const failure = await submit("/login", { ...demo, password: "incorrect" });
     await expectRedirect(failure, "/login?error=CredentialsSignin", 303);
     const html = await (await request("/login?error=CredentialsSignin")).text();
-    assert.ok(html.includes("Invalid email or password."));
+    assert.ok(html.includes("Email or password is incorrect."));
     assert.ok(!html.includes(demo.email));
     assert.equal(await session(), null);
   });
@@ -85,7 +85,7 @@ test("TeamBoard authentication and protected routes over HTTP", async (t) => {
     const header = success.headers.getSetCookie().find((value) => value.startsWith(key + "="));
     assert.ok(header?.includes("HttpOnly") && /SameSite=Lax/i.test(header));
     const current = await session();
-    assert.deepEqual(current, { user: { id: "1", name: "Maya Chen" }, expires: current.expires });
+    assert.deepEqual(current, { user: { id: "1", name: "Maya Chen", role: "employee" }, expires: current.expires });
     const expires = Date.parse(current.expires);
     const lifetime = 8 * 60 * 60 * 1000;
     assert.ok(expires >= start + lifetime && expires <= Date.now() + lifetime);

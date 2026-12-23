@@ -1,13 +1,13 @@
 import "server-only";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { authorizeApiRequest } from "@/lib/api-authorization.mts";
 import { authorizeCredentials, blockedDemoAccount } from "@/lib/credentials.mts";
+import { isRole, type Viewer } from "@/lib/announcement-types.mts";
 import { getDatabase } from "@/lib/db";
 
 declare module "next-auth" {
   interface Session {
-    user: { id: string; name: string };
+    user: Viewer;
   }
 }
 
@@ -33,20 +33,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    authorized: authorizeApiRequest,
     jwt({ token, user }) {
       // Auth.js can rotate the JWT on session reads. Keep the original cutoff.
       if (user) token.deadline = Date.now() + maxAge * 1000;
       if (typeof token.deadline !== "number" || Date.now() >= token.deadline) return null;
-      if (!token.email || blockedDemoAccount(token.email)) return null;
+      if (!token.sub || !token.email || blockedDemoAccount(token.email)) return null;
+      // Refresh display permissions and invalidate sessions for removed accounts.
+      const account = getDatabase().prepare("SELECT name, role FROM users WHERE id = ? AND email = ?")
+        .get(token.sub, token.email);
+      if (!account || !isRole(account.role)) return null;
+      token.name = String(account.name);
+      token.role = account.role;
       return token;
     },
     session({ token }) {
-      if (!token.sub || !token.name || typeof token.deadline !== "number") {
+      if (!token.sub || !token.name || !isRole(token.role) || typeof token.deadline !== "number") {
         throw new Error("Invalid session claims");
       }
       return {
-        user: { id: token.sub, name: token.name },
+        user: { id: token.sub, name: token.name, role: token.role },
         expires: new Date(token.deadline).toISOString(),
       };
     },

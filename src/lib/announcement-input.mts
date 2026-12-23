@@ -1,20 +1,44 @@
-export type AnnouncementInput = { title: string; content: string };
+import { isCategory, type AnnouncementInput } from "./announcement-types.mts";
 
-function validText(value: string, limit: number) {
+export const limits = { title: 120, content: 2000 };
+
+export function fieldError(field: "title" | "content", raw: string) {
+  const value = raw.trim();
+  const label = field === "title" ? "title" : "message";
+  if (!value) return `Enter a ${label}.`;
   // SQLite length() counts Unicode code points and stops at an embedded NUL.
-  return value.length > 0 && value.isWellFormed() &&
-    !value.includes("\0") && Array.from(value).length <= limit;
+  if (!value.isWellFormed() || value.includes("\0")) return "Remove invalid characters.";
+  if (Array.from(value).length > limits[field]) {
+    return `Keep the ${label} to ${limits[field]} characters or fewer.`;
+  }
+}
+
+export function validateChanges(body: unknown): Partial<AnnouncementInput> | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const changes: Partial<AnnouncementInput> = {};
+  for (const [key, raw] of Object.entries(body)) {
+    if (key === "category") {
+      if (!isCategory(raw)) return null;
+      changes.category = raw;
+    } else if (key === "title" || key === "content") {
+      if (typeof raw !== "string" || fieldError(key, raw)) return null;
+      changes[key] = raw.trim();
+    } else {
+      return null;
+    }
+  }
+  return Object.keys(changes).length ? changes : null;
 }
 
 export function validateAnnouncement(body: unknown): AnnouncementInput | null {
-  if (
-    !body || typeof body !== "object" || Array.isArray(body) ||
-    !("title" in body) || !("content" in body) || Object.keys(body).length !== 2 ||
-    typeof body.title !== "string" || typeof body.content !== "string"
-  ) return null;
+  const input = validateChanges(body);
+  if (!input?.title || !input.content) return null;
+  return { title: input.title, content: input.content, category: input.category ?? "team_update" };
+}
 
-  const title = body.title.trim();
-  const content = body.content.trim();
-  if (!validText(title, 120) || !validText(content, 2000)) return null;
-  return { title, content };
+export function announcementId(value: string) {
+  // Demo records have negative IDs. Reject aliases like 01, 1e2 and -0.
+  if (!/^-?[1-9]\d*$/.test(value)) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) ? id : null;
 }

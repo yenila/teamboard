@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Keep the development badge off the sidebar sign-out control.
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

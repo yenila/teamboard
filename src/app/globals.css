@@ -1,26 +1,50 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-midnight: #10203e;
+  --color-electric: #3267f5;
+  --color-azure: #16366d;
+  --color-sky: #79c9ff;
+  --color-ice: #eaf1fc;
+  --color-snow: #f8fafd;
+  --color-surface: #fff;
+  --color-ink: #18253a;
+  --color-slate: #53647d;
+  --color-line: #dce4f0;
+  --color-success: #157a55;
+  --color-error: #b42318;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body { @apply bg-snow font-sans text-ink; }
+  button:enabled, select { cursor: pointer; }
+  button:disabled { cursor: wait; opacity: .7; }
+  :focus-visible { outline: 3px solid var(--focus-color, var(--color-electric)); outline-offset: 3px; }
+}
+
+@layer components {
+  .navy { --focus-color: var(--color-sky); }
+  .panel { @apply rounded-xl border border-line bg-surface shadow-[0_2px_5px_#10203e05]; }
+  .button {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors;
   }
+  .primary { @apply bg-electric text-white shadow-sm enabled:hover:bg-[#2356dd]; }
+  .destructive { @apply bg-error text-white enabled:hover:bg-red-900; }
+  .secondary { @apply border border-slate/70 bg-surface text-ink enabled:hover:bg-ice; }
+  .control {
+    @apply min-h-11 w-full min-w-0 rounded-lg border border-slate/70 bg-surface px-3 py-2.5 text-base text-ink placeholder:text-slate focus:border-electric focus:outline-2 focus:outline-offset-1 md:text-sm;
+  }
+  .control[aria-invalid="true"] { @apply border-error; }
+  .icon-button { @apply inline-grid size-11 shrink-0 place-items-center rounded-lg hover:bg-ice; }
+  .error-box { @apply flex items-start gap-2 rounded-lg bg-error/5 p-3 text-sm text-error; }
+  .drawer { animation: enter .2s ease-out; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes enter { from { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
